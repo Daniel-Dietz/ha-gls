@@ -387,8 +387,9 @@ class GlsLastUpdateSensor(CoordinatorEntity[GlsBaseCoordinator], SensorEntity):
     def extra_state_attributes(self) -> dict[str, bool | float | None]:
         """Publish the current account poll schedule alongside the successful poll."""
         interval = self.coordinator.update_interval
-        paused = self._entry.pref_disable_polling or interval is None
+        if self._entry.pref_disable_polling or interval is None:
+            return {"poll_paused": True, "poll_interval_seconds": None}
         return {
-            "poll_paused": paused,
-            "poll_interval_seconds": None if paused else interval.total_seconds(),
+            "poll_paused": False,
+            "poll_interval_seconds": interval.total_seconds(),
         }
