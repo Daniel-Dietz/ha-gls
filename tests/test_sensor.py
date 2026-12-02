@@ -14,6 +14,7 @@ from custom_components.gls.sensor import (
     GlsIncomingParcelsSensor,
     GlsLastUpdateSensor,
     GlsNextDeliverySensor,
+    GlsNextUpdateSensor,
     GlsParcelSensor,
     _migrate_summary_unique_ids,
 )
@@ -126,21 +127,6 @@ def test_last_update_sensor():
     coordinator.update_interval = timedelta(minutes=31)
     sensor = GlsLastUpdateSensor(coordinator, entry)
     assert sensor.native_value == moment
-    assert sensor.extra_state_attributes == {
-        "poll_paused": False,
-        "poll_interval_seconds": 1860,
-    }
-    entry.pref_disable_polling = True
-    assert sensor.extra_state_attributes == {
-        "poll_paused": True,
-        "poll_interval_seconds": None,
-    }
-    entry.pref_disable_polling = False
-    coordinator.update_interval = None
-    assert sensor.extra_state_attributes == {
-        "poll_paused": True,
-        "poll_interval_seconds": None,
-    }
 
 
 # ---------------------------------------------------------------------------
@@ -229,3 +215,36 @@ def test_en_route_leaves_out_a_returning_pickup_parcel():
     ]
     sensor = GlsEnRouteToPickupPointSensor(_coordinator(parcels), _entry())
     assert [p["barcode"] for p in sensor.extra_state_attributes["parcels"]] == ["GOING"]
+
+
+def test_next_update_sensor_estimates_schedule_and_distinguishes_pause():
+    """Publish an account-specific estimate without hiding an unsuccessful poll."""
+    coordinator = _coordinator([])
+    entry = _entry()
+    entry.pref_disable_polling = False
+    coordinator.last_update_success = True
+    moment = datetime(2026, 6, 30, 0, 0, tzinfo=UTC)
+    coordinator.last_success_time = moment
+    coordinator.update_interval = timedelta(minutes=31)
+    sensor = GlsNextUpdateSensor(coordinator, entry)
+    assert sensor.unique_id == f"{entry.entry_id}_next_update"
+    assert sensor.translation_key == "next_update"
+    assert sensor.native_value == moment + timedelta(minutes=31)
+    assert sensor.extra_state_attributes == {"poll_paused": False}
+    coordinator.update_interval = timedelta(hours=6)
+    assert sensor.native_value == moment + timedelta(hours=6)
+    assert sensor.extra_state_attributes == {"poll_paused": False}
+    entry.pref_disable_polling = True
+    assert sensor.native_value is None
+    assert sensor.extra_state_attributes == {"poll_paused": True}
+    entry.pref_disable_polling = False
+    coordinator.update_interval = None
+    assert sensor.native_value is None
+    assert sensor.extra_state_attributes == {"poll_paused": True}
+    coordinator.update_interval = timedelta(minutes=31)
+    coordinator.last_success_time = None
+    assert sensor.native_value is None
+    assert sensor.extra_state_attributes == {"poll_paused": False}
+    coordinator.last_success_time = moment
+    coordinator.last_update_success = False
+    assert not sensor.available

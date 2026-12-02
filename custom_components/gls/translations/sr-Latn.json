@@ -255,6 +255,9 @@
       "last_update": {
         "name": "Poslednje uspešno ažuriranje"
       },
+      "next_update": {
+        "name": "Sledeće očekivano ažuriranje"
+      },
       "parcel": {
         "name": "Paket {barcode}"
       }

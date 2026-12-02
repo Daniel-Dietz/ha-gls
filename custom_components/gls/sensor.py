@@ -77,6 +77,7 @@ async def async_setup_entry(
         f"{entry_id}_awaiting_pickup",
         f"{entry_id}_delivered_parcels",
         f"{entry_id}_last_update",
+        f"{entry_id}_next_update",
     }
     for entity_entry in er.async_entries_for_config_entry(registry, entry_id):
         if (
@@ -102,6 +103,7 @@ async def async_setup_entry(
     entities.append(GlsAwaitingPickupSensor(coordinator, entry))
     entities.append(GlsDeliveredParcelsSensor(coordinator, entry))
     entities.append(GlsLastUpdateSensor(coordinator, entry))
+    entities.append(GlsNextUpdateSensor(coordinator, entry))
 
     async_add_entities(entities)
 
@@ -374,7 +376,6 @@ class GlsLastUpdateSensor(CoordinatorEntity[GlsBaseCoordinator], SensorEntity):
     def __init__(self, coordinator: GlsBaseCoordinator, entry: ConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator)
-        self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}_last_update"
         self._attr_device_info = build_device_info(entry)
 
@@ -383,13 +384,36 @@ class GlsLastUpdateSensor(CoordinatorEntity[GlsBaseCoordinator], SensorEntity):
         """Return the native value of the sensor."""
         return self.coordinator.last_success_time
 
+
+class GlsNextUpdateSensor(CoordinatorEntity[GlsBaseCoordinator], SensorEntity):
+    """Diagnostic estimate of the next automatic update for this account."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "next_update"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_attribution = ATTRIBUTION
+
+    def __init__(self, coordinator: GlsBaseCoordinator, entry: ConfigEntry) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator)
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_next_update"
+        self._attr_device_info = build_device_info(entry)
+
     @property
-    def extra_state_attributes(self) -> dict[str, bool | float | None]:
-        """Publish the current account poll schedule alongside the successful poll."""
+    def native_value(self) -> datetime | None:
+        """Estimate the next update from the successful poll and effective interval."""
         interval = self.coordinator.update_interval
-        if self._entry.pref_disable_polling or interval is None:
-            return {"poll_paused": True, "poll_interval_seconds": None}
+        last_success = self.coordinator.last_success_time
+        if self._entry.pref_disable_polling or interval is None or last_success is None:
+            return None
+        return last_success + interval
+
+    @property
+    def extra_state_attributes(self) -> dict[str, bool]:
+        """Distinguish intentional suspension from an unknown initial estimate."""
         return {
-            "poll_paused": False,
-            "poll_interval_seconds": interval.total_seconds(),
+            "poll_paused": self._entry.pref_disable_polling
+            or self.coordinator.update_interval is None
         }
