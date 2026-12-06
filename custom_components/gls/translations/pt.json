@@ -255,6 +255,9 @@
       "last_update": {
         "name": "Última atualização com sucesso"
       },
+      "next_update": {
+        "name": "Próxima atualização prevista"
+      },
       "parcel": {
         "name": "Encomenda {barcode}"
       }

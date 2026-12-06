@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Account-specific next expected update diagnostic with explicit polling suspension; last-success and failure semantics remain unchanged.
+
 ### Changed
 - Correct repository-specific support, ownership and HACS onboarding metadata; preserve upstream credit. Declare the integration as custom instead of claiming a verified Silver tier.
 - Establish a portable Home Assistant engineering standard, version policy, audit register and automated documentation/metadata checks.
