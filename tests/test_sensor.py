@@ -119,6 +119,7 @@ def test_delivered_sensor():
 
 
 def test_last_update_sensor():
+    """Keep the last successful retrieval independent of the next poll estimate."""
     coordinator = _coordinator([])
     moment = datetime(2026, 6, 30, 12, 0, tzinfo=UTC)
     coordinator.last_success_time = moment
