@@ -25,6 +25,7 @@ from custom_components.gls.const import (
     ParcelStatus,
 )
 from custom_components.gls.parcels import sort_parcels_by_ts
+from custom_components.gls.sensor import GlsNextUpdateSensor
 from custom_components.gls.tracking.api import GlsApiError
 from custom_components.gls.tracking.coordinator import GlsCoordinator
 from custom_components.gls.tracking.parcels import normalize_parcel
@@ -306,7 +307,7 @@ async def test_no_events_for_parcel_first_seen_delivered(hass):
 
 
 async def test_update_cached_only_poll_does_not_stamp_last_success(hass):
-    """A poll served entirely from cache must not look like a success."""
+    """Cached polls advance scheduling, not successful carrier retrieval evidence."""
     # Must still be active (not delivered) — a delivered parcel_no is skipped
     # from the fetch entirely from the next cycle on, which is covered
     # separately by test_delivered_code_skipped_from_fetch.
@@ -315,13 +316,32 @@ async def test_update_cached_only_poll_does_not_stamp_last_success(hass):
     client = AsyncMock()
     client.async_get_parcel.return_value = active_sample()
     coordinator = GlsCoordinator(hass, client, entry)
-    await coordinator._async_update_data()
+    sensor = GlsNextUpdateSensor(coordinator, entry)
+    first = datetime(2026, 6, 30, 12, 0, tzinfo=UTC)
+    with patch("custom_components.gls.coordinator.dt_util.now", return_value=first):
+        await coordinator.async_refresh()
     stamp = coordinator.last_success_time
     assert stamp is not None
+    assert coordinator.schedule_anchor == first
+    assert sensor.available
+    assert sensor.native_value == first + coordinator.update_interval
 
     client.async_get_parcel.side_effect = GlsApiError(500)
-    await coordinator._async_update_data()  # served from cache
-    assert coordinator.last_success_time == stamp
+    # Each cached-only refresh schedules another poll, but never advances
+    # last-success evidence or discards the cached parcel.
+    for _ in range(2):
+        next_poll = sensor.native_value
+        assert next_poll is not None
+        with patch(
+            "custom_components.gls.coordinator.dt_util.now", return_value=next_poll
+        ):
+            await coordinator.async_refresh()
+        assert coordinator.last_success_time == stamp
+        assert coordinator.schedule_anchor == next_poll
+        assert coordinator.data
+        assert sensor.available
+        assert sensor.native_value == next_poll + coordinator.update_interval
+        assert sensor.native_value > next_poll
 
 
 async def test_delivered_code_skipped_from_fetch(hass):

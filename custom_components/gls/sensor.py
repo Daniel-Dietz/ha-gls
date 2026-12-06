@@ -408,12 +408,12 @@ class GlsNextUpdateSensor(CoordinatorEntity[GlsBaseCoordinator], SensorEntity):
 
     @property
     def native_value(self) -> datetime | None:
-        """Estimate the next update from the successful poll and effective interval."""
+        """Estimate the next update from the latest scheduling calculation."""
         interval = self.coordinator.update_interval
-        last_success = self.coordinator.last_success_time
-        if self._entry.pref_disable_polling or interval is None or last_success is None:
+        anchor = self.coordinator.schedule_anchor
+        if self._entry.pref_disable_polling or interval is None or anchor is None:
             return None
-        return last_success + interval
+        return anchor + interval
 
     @property
     def extra_state_attributes(self) -> dict[str, bool]:

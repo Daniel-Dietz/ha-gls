@@ -357,7 +357,7 @@ MIT
 
 ### Poll schedule diagnostics
 
-The diagnostic **Next expected update** sensor estimates the next automatic refresh from the last successful retrieval and the current coordinator interval. It follows dynamic schedules (including overnight quiet hours) and is unknown before the first successful retrieval or when automatic polling is suspended. The `poll_paused` attribute distinguishes intentional suspension from an unknown estimate. The sensor is unavailable when the coordinator reports a failed update. The estimate does not include every scheduling delay or rate-limit retry; allow a small grace period. The existing Last successful update sensor remains unchanged.
+The diagnostic **Next expected update** sensor estimates the next automatic refresh from the latest scheduling calculation and the current coordinator interval. Cached-only refreshes advance this estimate but never advance the last successful retrieval timestamp. It follows dynamic schedules (including overnight quiet hours) and is unknown before the first scheduling calculation or when automatic polling is suspended. The `poll_paused` attribute distinguishes intentional suspension from an unknown estimate. The sensor is unavailable when the coordinator reports a failed update. The estimate does not include every scheduling delay or rate-limit retry; allow a small grace period. The existing Last successful update sensor remains unchanged.
 
 ## Development and quality
 
