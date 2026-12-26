@@ -1,5 +1,10 @@
 name: Validate
 
+run-name: >-
+  ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+  format('PR {0} ready {1} {2}', github.event.number, github.event.pull_request.base.sha, github.sha)
+  || format('{0} {1}', github.event_name, github.sha) }}
+
 on:
   push:
     branches: [main]
@@ -36,6 +41,10 @@ jobs:
 
   tests:
     name: HA tests (${{ matrix.ha }})
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -52,17 +61,46 @@ jobs:
             python: "3.14"
             requirements: requirements/ha-current.txt
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - name: Checked inputs source
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -IB .github/ci/test_merge_proof.py
+
+      - name: Verify completed PR validation
+        id: merge_proof
+        if: github.event_name == 'push' && github.run_attempt == 1
+        shell: bash
+        env:
+          MERGE_READ_TOKEN: ${{ github.token }}
+          TARGET_BRANCH: 'main'
+          CI_FILE: 'validate.yml'
+          CI_JOB_NAME: 'HA tests (${{ matrix.ha }})'
+          CI_INPUTS: 'source'
+          CI_REQUIRED_STEPS: '["Check dependency consistency and exact HA version", "Run full tests and enforce coverage"]'
+        run: |
+          if ! timeout 45s python3 -IB .github/ci/merge_proof.py; then
+            echo "Proof unavailable. Running full validation."
+          fi
+
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        if: steps.merge_proof.outputs.verified != 'true'
         with:
           python-version: ${{ matrix.python }}
       - name: Install pinned test harness
+        if: steps.merge_proof.outputs.verified != 'true'
         env:
           REQUIREMENTS: ${{ matrix.requirements }}
         run: python -m pip install -r "$REQUIREMENTS"
       - name: Check dependency consistency and exact HA version
+        if: steps.merge_proof.outputs.verified != 'true'
         env:
           EXPECTED_HA: ${{ matrix.ha }}
         run: |
@@ -70,6 +108,7 @@ jobs:
           python -c 'import importlib.metadata as m, os; assert m.version("homeassistant") == os.environ["EXPECTED_HA"]'
           python -m pip freeze
       - name: Run full tests and enforce coverage
+        if: steps.merge_proof.outputs.verified != 'true'
         run: python -m pytest tests/ --cov=custom_components.gls --cov-fail-under=95 -q
 
   lint:
@@ -91,17 +130,51 @@ jobs:
 
   types:
     name: Mypy
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - name: Checked inputs source
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -IB .github/ci/test_merge_proof.py
+
+      - name: Verify completed PR validation
+        id: merge_proof
+        if: github.event_name == 'push' && github.run_attempt == 1
+        shell: bash
+        env:
+          MERGE_READ_TOKEN: ${{ github.token }}
+          TARGET_BRANCH: 'main'
+          CI_FILE: 'validate.yml'
+          CI_JOB_NAME: 'Mypy'
+          CI_INPUTS: 'source'
+          CI_REQUIRED_STEPS: '["Check GLS types"]'
+        run: |
+          if ! timeout 45s python3 -IB .github/ci/merge_proof.py; then
+            echo "Proof unavailable. Running full validation."
+          fi
+
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        if: steps.merge_proof.outputs.verified != 'true'
         with:
           python-version: "3.13"
       - run: python -m pip install -r requirements-dev.txt mypy==2.4.0
-      - run: mypy custom_components/gls --ignore-missing-imports
+        if: steps.merge_proof.outputs.verified != 'true'
+      - name: Check GLS types
+        if: steps.merge_proof.outputs.verified != 'true'
+        run: mypy custom_components/gls --ignore-missing-imports
 
   suite:
     name: Parcel suite compatibility
